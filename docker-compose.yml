@@ -1,0 +1,24 @@
+# Den här filen används av Dockhand (Git-stack) eller: docker compose up -d
+# Avbildningen byggs automatiskt av GitHub Actions (.github/workflows/docker.yml).
+#
+# Variabler att sätta i Dockhand (eller i en .env-fil bredvid):
+#   SKILLSTER_IMAGE  ghcr.io/<ditt-github-namn>/<repo-namn>:latest   (gemener)
+#   ADMIN_USERNAME   användarnamn för admin, skapas vid första start
+#   ADMIN_PIN        exakt 8 siffror (lämna tomt = slumpad, syns i containerns logg)
+#   DATA_DIR         mapp på servern där databasen sparas, t.ex. /opt/skillster/data
+#   PORT             porten på servern som Nginx Proxy Manager pekar mot (standard 3123)
+services:
+  skillster:
+    image: ${SKILLSTER_IMAGE:?Sätt SKILLSTER_IMAGE till ghcr.io/ditt-namn/repo:latest}
+    container_name: skillster
+    restart: unless-stopped
+    pull_policy: always
+    ports:
+      - "${PORT:-3123}:3000"
+    environment:
+      COOKIE_SECURE: "true"
+      SESSION_DAYS: "7"
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PIN: ${ADMIN_PIN:-}
+    volumes:
+      - ${DATA_DIR:-/opt/skillster/data}:/app/data

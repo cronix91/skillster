@@ -1,0 +1,19 @@
+# Bygger avbildningen lokalt från koden i stället för att hämta den från ghcr.io:
+#   docker compose -f docker-compose.build.yml up -d --build
+services:
+  skillster:
+    build: .
+    container_name: skillster
+    restart: unless-stopped
+    # Bara nåbar från den här maskinen. Peka Nginx Proxy Manager mot http://<serverns-ip>:3123
+    # eller lägg NPM i samma Docker-nätverk och peka mot http://skillster:3000.
+    ports:
+      - "127.0.0.1:3123:3000"
+    environment:
+      COOKIE_SECURE: "true"
+      SESSION_DAYS: "7"
+      # Adminkontot skapas vid FÖRSTA starten (tom databas). Sätt värdena i filen .env bredvid den här filen.
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PIN: ${ADMIN_PIN:-}
+    volumes:
+      - ./data:/app/data
