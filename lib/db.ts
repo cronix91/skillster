@@ -91,6 +91,10 @@ const MIGRATIONS: string[] = [
 
   ALTER TABLE sessions ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0;
   `,
+  `
+  -- Spärrade tider (lektion, service …) markeras uttryckligen, så att en admin kan boka åt sig själv.
+  ALTER TABLE bookings ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 type GlobalWithDb = typeof globalThis & { __skillsterDb?: DatabaseSync };

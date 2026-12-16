@@ -12,17 +12,19 @@ export type Booking = {
   username: string;
   name: string;
   role: "student" | "admin";
+  /** Spärrad tid (lektion, service …) i stället för en vanlig bokning. */
+  blocked: boolean;
 };
 
 const SELECT = `
   SELECT b.id, b.station_id AS stationId, b.date, b.hour, b.user_id AS userId,
-         u.username, u.name, u.role
+         u.username, u.name, u.role, b.blocked
     FROM bookings b JOIN users u ON u.id = b.user_id`;
 
-const plain = (r: Booking): Booking => ({ ...r });
+const plain = (r: Booking): Booking => ({ ...r, blocked: !!r.blocked });
 
 export function getBookingsBetween(from: string, to: string): Booking[] {
-  return (getDb().prepare(`${SELECT} WHERE b.date BETWEEN ? AND ? ORDER BY b.date, b.hour`).all(from, to) as Booking[]).map(
+  return (getDb().prepare(`${SELECT} WHERE b.date BETWEEN ? AND ? ORDER BY b.date, b.hour`).all(from, to) as unknown as Booking[]).map(
     plain,
   );
 }
@@ -31,9 +33,9 @@ export function getUpcomingForUser(userId: number, now: Now): Booking[] {
   return (
     getDb()
       .prepare(
-        `${SELECT} WHERE b.user_id = ? AND (b.date > ? OR (b.date = ? AND b.hour >= ?)) ORDER BY b.date, b.hour`,
+        `${SELECT} WHERE b.user_id = ? AND b.blocked = 0 AND (b.date > ? OR (b.date = ? AND b.hour >= ?)) ORDER BY b.date, b.hour`,
       )
-      .all(userId, now.date, now.date, now.hour) as Booking[]
+      .all(userId, now.date, now.date, now.hour) as unknown as Booking[]
   ).map(plain);
 }
 
@@ -45,7 +47,8 @@ export function lastBookableDate(now: Now, weeksAhead: number) {
   return addDays(mondayOf(now.date), 7 * Math.max(1, weeksAhead) - 1);
 }
 
-export type BookInput = { stationId: number; date: string; hour: number; forUserId?: number | null };
+/** forUserId: elevens id, "block" = spärra tiden, null = boka åt mig själv. */
+export type BookInput = { stationId: number; date: string; hour: number; forUserId?: number | "block" | null };
 
 /** Returnerar ett felmeddelande, eller null om bokningen gick igenom. */
 export function createBooking(actor: User, input: BookInput, now: Now): string | null {
@@ -60,7 +63,8 @@ export function createBooking(actor: User, input: BookInput, now: Now): string |
   if (isPast(date, hour, now)) return "Tiden har redan passerat.";
 
   let targetId = actor.id;
-  if (isAdmin && input.forUserId) {
+  const block = isAdmin && input.forUserId === "block";
+  if (isAdmin && typeof input.forUserId === "number") {
     const target = getDb().prepare("SELECT id FROM users WHERE id = ? AND active = 1").get(input.forUserId) as
       | { id: number }
       | undefined;
@@ -94,11 +98,12 @@ export function createBooking(actor: User, input: BookInput, now: Now): string |
         }
       }
 
-      db.prepare("INSERT INTO bookings (user_id, station_id, date, hour) VALUES (?, ?, ?, ?)").run(
+      db.prepare("INSERT INTO bookings (user_id, station_id, date, hour, blocked) VALUES (?, ?, ?, ?, ?)").run(
         targetId,
         stationId,
         date,
         hour,
+        block ? 1 : 0,
       );
       return null;
     });

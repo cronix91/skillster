@@ -30,15 +30,20 @@ export async function logoutAction() {
   redirect("/login");
 }
 
-export async function bookAction(stationId: number, date: string, hour: number, forUserId?: number | null): Promise<Result> {
+export async function bookAction(
+  stationId: number,
+  date: string,
+  hour: number,
+  forUserId?: number | "block" | null,
+): Promise<Result> {
   const user = await requireUser();
   const error = createBooking(user, { stationId, date, hour, forUserId }, nowInSweden());
   revalidatePath("/");
   if (error) return { error };
   const station = getDb().prepare("SELECT name FROM stations WHERE id = ?").get(stationId) as { name: string } | undefined;
-  const target = forUserId ? getUser(forUserId) : null;
+  const target = typeof forUserId === "number" ? getUser(forUserId) : null;
   const what = `${station?.name ?? "Dator"}, ${date} kl ${String(hour).padStart(2, "0")}:00`;
-  if (user.role === "admin" && !forUserId) await audit(user, "Spärrade tid", what);
+  if (user.role === "admin" && forUserId === "block") await audit(user, "Spärrade tid", what);
   else await audit(user, "Bokade", target && target.id !== user.id ? `${what} åt ${target.username}` : what);
   return {};
 }
@@ -47,16 +52,16 @@ export async function cancelAction(bookingId: number): Promise<Result> {
   const user = await requireUser();
   const b = getDb()
     .prepare(
-      `SELECT s.name AS station, b.date, b.hour, u.username, u.role FROM bookings b
+      `SELECT s.name AS station, b.date, b.hour, u.username, b.blocked FROM bookings b
          JOIN stations s ON s.id = b.station_id JOIN users u ON u.id = b.user_id WHERE b.id = ?`,
     )
-    .get(bookingId) as { station: string; date: string; hour: number; username: string; role: string } | undefined;
+    .get(bookingId) as { station: string; date: string; hour: number; username: string; blocked: number } | undefined;
   const error = deleteBooking(user, bookingId, nowInSweden());
   revalidatePath("/");
   if (error) return { error };
   if (b) {
     const what = `${b.station}, ${b.date} kl ${String(b.hour).padStart(2, "0")}:00`;
-    const owner = b.username !== user.username ? (b.role === "admin" ? " (spärrad tid)" : ` (${b.username}s bokning)`) : "";
+    const owner = b.blocked ? " (spärrad tid)" : b.username !== user.username ? ` (${b.username}s bokning)` : "";
     await audit(user, "Avbokade", what + owner);
   }
   return {};

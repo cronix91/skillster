@@ -50,7 +50,7 @@ export function WeekGrid({ days, hours, stations, bookings, me, now, lastBookabl
 
     if (b) {
       const mine = b.userId === me.id;
-      const blocked = b.role === "admin";
+      const blocked = b.blocked;
       const canCancel = isAdmin || (mine && !started(b.date, b.hour));
       const label = mine ? (blocked ? "Spärrad" : "Du") : blocked ? "Spärrad" : b.username.toUpperCase();
       const cls = blocked
@@ -91,7 +91,11 @@ export function WeekGrid({ days, hours, stations, bookings, me, now, lastBookabl
     return (
       <button
         disabled={isPending}
-        onClick={() => run(key, () => bookAction(stationId, day.date, hour, forUser ? Number(forUser) : null))}
+        onClick={() =>
+          run(key, () =>
+            bookAction(stationId, day.date, hour, forUser === "block" ? "block" : forUser ? Number(forUser) : null),
+          )
+        }
         className={`${base} border border-dashed border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:border-solid hover:border-emerald-500 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 disabled:cursor-wait`}
       >
         {loading ? "Bokar…" : "Ledig"}
@@ -116,12 +120,15 @@ export function WeekGrid({ days, hours, stations, bookings, me, now, lastBookabl
               onChange={(e) => setForUser(e.target.value)}
               className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5 text-sm"
             >
-              <option value="">Spärra tid (lärare)</option>
+              <option value="">Mig själv</option>
+              <option value="block">Spärra tid (lektion, service …)</option>
+<optgroup label="Elev">
               {students.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name} ({s.username})
                 </option>
               ))}
+              </optgroup>
             </select>
           </label>
         )}
