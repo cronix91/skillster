@@ -37,3 +37,12 @@ jobs:
           platforms: linux/amd64,linux/arm64
           # Bara "latest", och ingen byggcache, så att det tar så lite lagring som möjligt på GitHub.
           tags: ${{ env.IMAGE }}:latest
+
+      # Gamla versioner räknas mot lagringskvoten. Behåll bara de 2 senaste.
+      - name: Rensa gamla versioner
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: ${{ github.event.repository.name }}
+          package-type: container
+          min-versions-to-keep: 2
+        continue-on-error: true
