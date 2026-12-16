@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { bookAction, cancelAction } from "@/app/actions";
 import type { Booking } from "@/lib/bookings";
-import { useConfirm } from "./Dialog";
+import { Modal, dialogButton, useConfirm } from "./Dialog";
 
 type Day = { date: string; weekday: string; label: string; isToday: boolean };
 type Props = {
@@ -20,11 +20,14 @@ type Props = {
 
 const pad = (h: number) => `${String(h).padStart(2, "0")}:00`;
 
+type Selected = { booking: Booking; day: Day; hour: number; station: string };
+
 export function WeekGrid({ days, hours, stations, bookings, me, now, lastBookableDate, students }: Props) {
   const [isPending, startTransition] = useTransition();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [forUser, setForUser] = useState("");
+  const [selected, setSelected] = useState<Selected | null>(null);
   const [dialog, confirm] = useConfirm();
   const isAdmin = me.role === "admin";
 
@@ -52,15 +55,24 @@ export function WeekGrid({ days, hours, stations, bookings, me, now, lastBookabl
       const mine = b.userId === me.id;
       const blocked = b.blocked;
       const canCancel = isAdmin || (mine && !started(b.date, b.hour));
-      const label = mine ? (blocked ? "Spärrad" : "Du") : blocked ? "Spärrad" : b.username.toUpperCase();
+      const label = blocked ? "Spärrad" : mine ? "Du" : b.username.toUpperCase();
+      const station = stations.find((s) => s.id === stationId)?.name ?? "";
       const cls = blocked
         ? "bg-[repeating-linear-gradient(135deg,var(--color-slate-200)_0_6px,var(--color-slate-100)_6px_12px)] text-slate-500 dark:bg-[repeating-linear-gradient(135deg,var(--color-slate-700)_0_6px,var(--color-slate-800)_6px_12px)] dark:text-slate-400"
         : mine
           ? "bg-amber-400 text-slate-900 shadow-sm"
           : "bg-slate-700 dark:bg-slate-600 text-white";
       return (
-        <div className={`${base} ${cls} ${isPast(b.date, b.hour) ? "opacity-50" : ""} group relative`} title={`${b.name} (${b.username})`}>
-          <span className="truncate text-[11px] tracking-tight">{loading ? "…" : label}</span>
+        <div className={`relative ${isPast(b.date, b.hour) ? "opacity-50" : ""}`}>
+          <button
+            type="button"
+            onClick={() => setSelected({ booking: b, day, hour, station })}
+            title={`${b.name} (${b.username})`}
+            aria-label={`${blocked ? "Spärrad tid" : b.name}, ${station} ${pad(hour)}. Visa detaljer`}
+            className={`${base} ${cls} cursor-pointer hover:brightness-110`}
+          >
+            <span className="truncate text-[11px] tracking-tight">{loading ? "…" : label}</span>
+          </button>
           {canCancel && !loading && (
             <button
               onClick={async () => {
@@ -181,6 +193,19 @@ export function WeekGrid({ days, hours, stations, bookings, me, now, lastBookabl
       </div>
 
       {dialog}
+      {selected && (
+        <BookingDetails
+          selected={selected}
+          mine={selected.booking.userId === me.id}
+          canCancel={isAdmin || (selected.booking.userId === me.id && !started(selected.booking.date, selected.booking.hour))}
+          onClose={() => setSelected(null)}
+          onCancel={() => {
+            const { booking: b } = selected;
+            setSelected(null);
+            run(`${b.stationId}|${b.date}|${b.hour}`, () => cancelAction(b.id));
+          }}
+        />
+      )}
       {error && (
         <div
           role="alert"
@@ -193,6 +218,63 @@ export function WeekGrid({ days, hours, stations, bookings, me, now, lastBookabl
         </div>
       )}
     </div>
+  );
+}
+
+function BookingDetails({
+  selected,
+  mine,
+  canCancel,
+  onClose,
+  onCancel,
+}: {
+  selected: Selected;
+  mine: boolean;
+  canCancel: boolean;
+  onClose: () => void;
+  onCancel: () => void;
+}) {
+  const { booking: b, day, hour, station } = selected;
+  return (
+    <Modal
+      title={b.blocked ? "Spärrad tid" : mine ? "Din bokning" : "Bokad"}
+      onClose={onClose}
+      actions={
+        <>
+          <button type="button" onClick={onClose} className={dialogButton.secondary} data-primary={!canCancel || undefined}>
+            Stäng
+          </button>
+          {canCancel && (
+            <button type="button" onClick={onCancel} className={dialogButton.danger}>
+              {mine && !b.blocked ? "Avboka" : b.blocked ? "Ta bort spärren" : "Ta bort bokningen"}
+            </button>
+          )}
+        </>
+      }
+    >
+      <dl className="mt-1 space-y-2 text-sm">
+        {!b.blocked && (
+          <div>
+            <dt className="text-xs text-slate-500 dark:text-slate-400">Bokad av</dt>
+            <dd className="text-base font-semibold">
+              {b.name} <span className="font-mono text-sm font-normal text-slate-500 dark:text-slate-400">({b.username})</span>
+            </dd>
+          </div>
+        )}
+        {b.blocked && (
+          <div>
+            <dt className="text-xs text-slate-500 dark:text-slate-400">Spärrad av</dt>
+            <dd className="text-base font-semibold">{b.name}</dd>
+          </div>
+        )}
+        <div>
+          <dt className="text-xs text-slate-500 dark:text-slate-400">Tid</dt>
+          <dd>
+            {day.weekday} {day.label}, {pad(hour)}–{pad(hour + 1)} · {station}
+          </dd>
+        </div>
+      </dl>
+    </Modal>
   );
 }
 
